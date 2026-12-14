@@ -22,10 +22,19 @@ from .models import Encoder, EvidentialHead, RegressionHead, SegmentationDecoder
 METHODS = ("energy", "ensemble", "der", "nll", "mse")
 
 
-def build(method, pretrained=True, der_bottleneck=True):
+def calibration_split(n, seed=0, fraction=0.5):
+    """Disjoint (calibration, test) indices of a validation set of n samples. The calibration half sets the Gaussian
+    of the proposed method, the epistemic gate thresholds and the fixed covariance of the MSE network; the test half is
+    used for the reported validation metrics."""
+    perm = np.random.default_rng(seed).permutation(n)
+    n_cal = int(round(fraction * n))
+    return np.sort(perm[:n_cal]), np.sort(perm[n_cal:])
+
+
+def build(method, pretrained=True):
     """Encoder + head (+ segmentation decoder for energy) of one network."""
     nets = {"encoder": Encoder(pretrained=pretrained),
-            "head": EvidentialHead(bottleneck=der_bottleneck) if method == "der" else RegressionHead()}
+            "head": EvidentialHead() if method == "der" else RegressionHead()}
     if method == "energy":
         nets["seg_decoder"] = SegmentationDecoder()
     return torch.nn.ModuleDict(nets)
@@ -33,23 +42,24 @@ def build(method, pretrained=True, der_bottleneck=True):
 
 def save_checkpoint(path, method, nets, normalization, **extra):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Plain types only, so that the checkpoint loads with torch.load(weights_only=True)
     ckpt = {"method": method,
             "encoder_state_dict": nets["encoder"].state_dict(),
             "decoder_state_dict": nets["head"].state_dict(),
-            **{k: normalization[k] for k in NORMALIZATION_KEYS}, **extra}
+            **{k: np.asarray(normalization[k], dtype=np.float64).tolist() for k in NORMALIZATION_KEYS}, **extra}
     if "seg_decoder" in nets:
         ckpt["seg_decoder_state_dict"] = nets["seg_decoder"].state_dict()
     torch.save(ckpt, path)
 
 
 def _load_network(path, method, device):
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    head_state = ckpt.get("decoder_state_dict", ckpt.get("probreg_decoder_state_dict"))
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
+    head_state = ckpt["decoder_state_dict"]
     encoder = Encoder(pretrained=False)
-    head = EvidentialHead(bottleneck="fc3.weight" in head_state) if method == "der" else RegressionHead()
+    head = EvidentialHead() if method == "der" else RegressionHead()
     encoder.load_state_dict(ckpt["encoder_state_dict"])
     head.load_state_dict(head_state)
-    return (encoder.to(device).eval(), head.to(device).eval()), {k: ckpt[k] for k in NORMALIZATION_KEYS}
+    return (encoder.to(device).eval(), head.to(device).eval()), {k: np.asarray(ckpt[k]) for k in NORMALIZATION_KEYS}
 
 
 class Predictor:
@@ -66,7 +76,7 @@ class Predictor:
         self.gaussian = None    # (mean, precision) of the validation latents, energy only
 
     def fit_gaussian(self, z):
-        """Single-class GDA on the in-distribution latents (N, 8): empirical mean and covariance, no shrinkage."""
+        """Single-class GDA on the calibration latents (N, 8): empirical mean and covariance, no shrinkage."""
         z = np.asarray(z, dtype=np.float64)
         mu = z.mean(0)
         cov = np.cov(z, rowvar=False, bias=True)

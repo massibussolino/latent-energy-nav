@@ -1,14 +1,15 @@
 """Monte Carlo of the relative navigation filter fed by the network predictions on the Envisat trajectories.
 
-Measurements come from infer.py (<predictions>/trajectory_<id>[_<tag>].npz, plus validation.npz for the epistemic
-gate threshold and for the fixed covariance of the MSE network). The filter is identical for all methods; only
-the measurement covariance R and the rejection logic change:
+Measurements come from infer.py (<predictions>/trajectory_<id>[_<tag>].npz, plus the calibration half of
+validation.npz for the epistemic gate threshold and the fixed covariance of the MSE network). The filter is identical
+for all methods; only the measurement covariance R and the rejection logic change:
 
   R      : predicted aleatoric variance (energy, nll); aleatoric + epistemic variance (ensemble, der);
-           constant RMS validation error (mse).
-  gates  : --epistemic-gate rejects the frames whose epistemic score exceeds the 90% quantile of the validation
+           constant RMS calibration error (mse).
+  gates  : --epistemic-gate rejects the frames whose epistemic score exceeds the 90% quantile of the calibration
            scores (energy: one score for the three outputs; ensemble/der: one per output, only the flagged outputs are
-           dropped). --nis applies the chi-square (99%) innovation test inside the filter.
+           dropped). --epistemic-gate random (control, energy only) rejects as many frames as the score gate, chosen
+           at random in every run. --nis applies the chi-square (99%) innovation test inside the filter.
 
 Run r uses seed r for the initial-state error and the navigation noise, so all methods see the same realizations.
 
@@ -39,10 +40,11 @@ NAV_ATT_DEG, NAV_POS, NAV_VEL = 0.02, 5.0, 0.005    # navigation input noise: at
 # ---- measurements ----
 
 def load_measurements(args, trajectory_id, n_poses, normalization):
-    """z (N, 3) physical units, R (N, 3, 3), epistemic rejection mask (N, 3)."""
+    """z (N, 3) physical units, R (N, 3, 3), epistemic rejection mask (N, 3) of the score gate."""
     suffix = f"_{args.tag}" if args.tag else ""
     data = np.load(os.path.join(args.predictions, f"trajectory_{trajectory_id}{suffix}.npz"))
     val = np.load(os.path.join(args.predictions, "validation.npz"))
+    val = {k: val[k][val["calibration"]] for k in ("mean", "target", "epistemic") if k in val.files}
     z = data["mean"].astype(np.float64)
     assert len(z) == n_poses, "predictions and trajectory have a different number of poses"
 
@@ -61,6 +63,13 @@ def load_measurements(args, trajectory_id, n_poses, normalization):
             score, val_score = score[:, None], val_score[:, None]
         rejected[:] = score > np.quantile(val_score, GATE_QUANTILE, axis=0)
     return z, R, rejected
+
+
+def random_gate(seed, n, k):
+    """(N, 3) control gate: k whole frames rejected at random, from an RNG separate from the navigation noise."""
+    frames = np.zeros(n, dtype=bool)
+    frames[np.random.default_rng([seed, 1]).choice(n, k, replace=False)] = True
+    return np.repeat(frames[:, None], 3, axis=1)
 
 
 # ---- geometry ----
@@ -92,10 +101,12 @@ def sensor_geometry(ds):
 
 # ---- filter ----
 
-def run_once(seed, ds, truth, z, R_meas, epi_rejected, nis_gate):
+def run_once(seed, ds, truth, z, R_meas, epi_rejected, nis_gate, gate="score"):
     t, x_true, R_eci2body_true, R_body2cam, lever = truth
     rng = np.random.default_rng(seed)
     n = len(t)
+    if gate == "random":
+        epi_rejected = random_gate(seed, n, int(epi_rejected.any(axis=1).sum()))
 
     # Navigation inputs with white noise: chaser attitude and target (reference) orbit
     dR = Rotation.from_rotvec(rng.normal(0, np.radians(NAV_ATT_DEG), (n, 3))).as_matrix()
@@ -117,7 +128,7 @@ def run_once(seed, ds, truth, z, R_meas, epi_rejected, nis_gate):
         z_k = np.where(epi_rejected[k], np.nan, z[k])
         kf.update(z_k, R_meas[k], R_lvlh2eci[k], R_eci2body[k])
         x_est[k], P_diag[k], nis_rejected[k] = kf.x[:6], np.diag(kf.P)[:6], kf.last_rejected
-    return x_est, P_diag, nis_rejected
+    return x_est, P_diag, nis_rejected, epi_rejected
 
 
 def run_trajectory(trajectory_id, args):
@@ -130,11 +141,11 @@ def run_trajectory(trajectory_id, args):
     truth = (t, x_true, R_body2world.transpose(0, 2, 1), R_body2cam, lever)
     z, R_meas, epi_rejected = load_measurements(args, trajectory_id, len(t), normalization)
 
-    runs = [run_once(seed, ds, truth, z, R_meas, epi_rejected, args.nis) for seed in range(args.runs)]
-    x_est, P_diag, nis_rejected = (np.stack(a) for a in zip(*runs))
+    runs = [run_once(seed, ds, truth, z, R_meas, epi_rejected, args.nis, args.epistemic_gate) for seed in range(args.runs)]
+    x_est, P_diag, nis_rejected, epi_rejected = (np.stack(a) for a in zip(*runs))
     path = os.path.join(args.out, f"trajectory_{trajectory_id}.npz")
     np.savez(path, t=t, x_true=x_true, x_est=x_est, P_diag=P_diag, z=z,
-             epistemic_rejected=epi_rejected, nis_rejected=nis_rejected, nis=args.nis, epistemic_gate=args.epistemic_gate)
+             epistemic_rejected=epi_rejected, nis_rejected=nis_rejected, nis=args.nis, epistemic_gate=str(args.epistemic_gate))
     rmse = np.sqrt(np.mean(np.sum((x_est[..., :3] - x_true[None, :, :3]) ** 2, axis=2), axis=1))
     print(f"trajectory {trajectory_id}: position RMSE {np.median(rmse):.2f} m (median of {args.runs} runs) -> {path}")
 
@@ -152,13 +163,16 @@ def main():
     ap.add_argument("--trajectories", type=parse_ids, default=parse_ids("0-19"))
     ap.add_argument("--tag", default="", help="suffix of the prediction files, e.g. degraded")
     ap.add_argument("--nis", action="store_true", help="NIS gate inside the filter")
-    ap.add_argument("--epistemic-gate", action="store_true", help="epistemic gate before the filter")
+    ap.add_argument("--epistemic-gate", nargs="?", const="score", default=None, choices=["score", "random"],
+                    help="epistemic gate before the filter (random: control with the rejection rate of the score gate)")
     ap.add_argument("--runs", type=int, default=100)
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     if args.epistemic_gate and args.method in ("nll", "mse"):
         ap.error(f"{args.method} has no epistemic score")
+    if args.epistemic_gate == "random" and args.method != "energy":
+        ap.error("the random gate control is defined for the proposed method (energy)")
     os.makedirs(args.out, exist_ok=True)
     with Pool(args.workers) as pool:
         pool.map(partial(run_trajectory, args=args), args.trajectories)

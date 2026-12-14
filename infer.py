@@ -9,9 +9,10 @@
         --dataset envisat --root /data/envisat --trajectory-root /data/trajectories --trajectories 0-19
     python infer.py ... --trajectory-root /data/trajectories_degraded --trajectories 0-4 --noise-sigma 0.02 --tag degraded
 
-The validation split is always processed first: for the proposed method the Gaussian of the epistemic score is
-fitted on its latents (saved in gaussian.npz). normalization.npz holds the training statistics of the targets.
-Saved arrays (npz):
+The validation split is always processed first and divided into two random halves (validation.npz, "calibration"
+mask): the calibration half sets the Gaussian of the proposed method (gaussian.npz) and the epistemic gate thresholds,
+the other half is the one on which validation metrics are reported. normalization.npz holds the training statistics of
+the targets. Saved arrays (npz):
     target, mean      : (N, 3) [los_x, los_y, range] in physical units (no target for the OOD folder)
     aleatoric         : (N, 3) predicted variance, standardized units      (energy, ensemble, der, nll)
     epistemic         : (N,) Mahalanobis distance (energy) / (N, 3) variance in standardized units (ensemble, der)
@@ -28,7 +29,7 @@ import torch
 from torch.utils.data import DataLoader, Subset
 
 from energyuq.datasets import EnvisatDataset, ImageFolderDataset, SpeedDataset, TrajectoryDataset, unnormalize
-from energyuq.methods import METHODS, Predictor
+from energyuq.methods import METHODS, Predictor, calibration_split
 
 
 def run(predictor, dataset, batch_size, workers):
@@ -93,8 +94,10 @@ def main():
 
     # In-distribution reference: fit of the latent Gaussian (energy) and epistemic gate thresholds (all methods)
     val = run(predictor, Dataset(args.root, "validation", normalization=norm), args.batch_size, args.workers)
+    cal_idx, _ = calibration_split(len(val["mean"]))
+    val["calibration"] = np.isin(np.arange(len(val["mean"])), cal_idx)
     if args.method == "energy":
-        mu, precision = predictor.fit_gaussian(val["z"])
+        mu, precision = predictor.fit_gaussian(val["z"][cal_idx])
         val["epistemic"] = predictor.mahalanobis(val["z"])
         np.savez(os.path.join(out_dir, "gaussian.npz"), mean=mu, precision=precision)
     save(os.path.join(out_dir, "validation.npz"), val)

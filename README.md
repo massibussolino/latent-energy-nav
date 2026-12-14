@@ -1,13 +1,17 @@
-# Uncertainty-Aware Visual Navigation via Latent Energy for Spacecraft Proximity Operations
+# latent-energy-nav
 
-Code for the paper by M. Bussolino, S. Silvestrini and M. Lavagna (Politecnico di Milano), IEEE Aerospace Conference.
+Code for *Uncertainty-Aware Visual Navigation via Latent Energy for Spacecraft Proximity Operations*, by
+M. Bussolino, S. Silvestrini and M. Lavagna (Politecnico di Milano), IEEE Aerospace Conference.
+
+Trained weights: <https://huggingface.co/panoptes-render/latent-energy-nav>.
+Envisat trajectories: <https://huggingface.co/datasets/panoptes-render/envisat-trajectories>.
 
 A ResNet-18 network regresses the line of sight (LOS) and range of a known target from a monocular image. In a
 single forward pass it also returns:
 
 - **aleatoric uncertainty**: a variance head trained with the Gaussian NLL;
-- **epistemic uncertainty**: the Mahalanobis distance of an 8-dim latent `z` from a Gaussian fitted on validation
-  latents. During training, `z` is conditioned by an energy term whose target is the segmentation failure,
+- **epistemic uncertainty**: the Mahalanobis distance of an 8-dim latent `z` from a Gaussian fitted on the latents
+  of a calibration set (a random half of the validation images). During training, `z` is conditioned by an energy term whose target is the segmentation failure,
   `m (1 - IoU)`, of an auxiliary decoder. The decoder is used only at training time.
 
 The repository also has the baselines (Deep Ensembles, Deep Evidential Regression, NLL and MSE regression), the
@@ -90,6 +94,17 @@ python -m trajectory_degradation.make_degraded --root $TRAJ --out $TRAJ_DEGRADED
 
 Each output trajectory also has `degradation_frames.csv` (per-frame glare/flare intensity) and `degradation_info.json`.
 
+## Pretrained weights
+
+The weights of the paper are at <https://huggingface.co/panoptes-render/latent-energy-nav>, in the layout below.
+Pass the files (or, for the ensemble, the folders) as `--checkpoint` to `infer.py`.
+
+```bash
+hf download panoptes-render/latent-energy-nav --local-dir weights
+# weights/{energy,der}/{speed,envisat}/best_model.pth, weights/ensemble/{speed,envisat}/member_0X/best_model.pth,
+# weights/{nll,mse}/envisat/best_model.pth
+```
+
 ## Training
 
 ```bash
@@ -106,7 +121,7 @@ stores the training-set normalization of the targets.
 ## Inference
 
 ```bash
-# SPEED+: validation (fits the Gaussian of the proposed method), HIL domains, SPEED+-C, OOD images
+# SPEED+: validation (its calibration half fits the Gaussian of the proposed method), HIL domains, SPEED+-C, OOD images
 python infer.py --method energy --checkpoint runs/energy/speed/<run>/best_model.pth --dataset speed --root $SPEED \
     --splits lightbox sunlamp degraded --ood $COCO_SUBSET
 
@@ -118,7 +133,9 @@ python infer.py --method energy --checkpoint runs/energy/envisat/<run>/best_mode
 ```
 
 For the ensemble, `--checkpoint` is the run folder holding `member_XX/`. Outputs go to `<run>/predictions/*.npz`:
-`mean`, `target` (physical units), `aleatoric`, `epistemic`, `z`, `inference_time`.
+`mean`, `target` (physical units), `aleatoric`, `epistemic`, `z`, `inference_time`. The validation file also has a
+`calibration` mask: the calibration half (fixed seed) sets the Gaussian and the gate thresholds, and the validation
+metrics of the paper are computed on the other half.
 
 ## Navigation filter
 
@@ -135,13 +152,16 @@ Configurations of the paper:
 
 | Configuration | Flags |
 |---|---|
-| MSE + NIS | `--method mse --nis` (fixed R from the validation error) |
-| NLL + NIS | `--method nll --nis` |
+| MSE | `--method mse --nis` (fixed R from the calibration error) |
+| NLL | `--method nll --nis` |
 | DE, DER, Energy | `--method {ensemble, der, energy} --epistemic-gate` |
-| Energy + NIS | `--method energy --epistemic-gate --nis` |
+| DE + NIS, DER + NIS, Energy + NIS | `--method {ensemble, der, energy} --epistemic-gate --nis` |
+| Energy, no epistemic gate (control) | `--method energy --nis` |
+| Energy, random gate (control) | `--method energy --epistemic-gate random --nis` |
 
-The epistemic gate rejects frames above the 90% quantile of the method's validation scores. Each run `r` uses seed
-`r`, so every method sees the same initial errors and navigation noise.
+The epistemic gate rejects frames above the 90% quantile of the method's scores on the calibration set. The random
+gate rejects as many frames as the score gate, chosen at random in each run. Each run `r` uses seed `r`, so every
+method sees the same initial errors and navigation noise.
 
 ## Citation
 

@@ -2,7 +2,7 @@
 
     python train.py --method energy   --dataset speed   --root /data/speedplusv2
     python train.py --method ensemble --dataset envisat --root /data/envisat
-    python train.py --method der      --dataset speed   --root /data/speedplusv2 --der-variant paper
+    python train.py --method der      --dataset speed   --root /data/speedplusv2
 
 The best model (lowest validation loss) is saved in <out>/best_model.pth (ensemble: <out>/member_XX/best_model.pth),
 together with the training-set normalization of the targets.
@@ -32,8 +32,6 @@ OVERRIDES = {
                                 energy_weight=0.1, energy_warmup_iou=0.0),
     ("ensemble", "envisat"): dict(lr=1e-5),
 }
-# Deep Evidential Regression variants: (8-dim bottleneck, Omega = 2 beta (1 + nu), regularizer weight)
-DER_VARIANTS = {"paper": (True, False, 1.0), "amini": (False, True, 1e-2)}
 
 
 def make_loaders(args, masks):
@@ -47,11 +45,10 @@ def make_loaders(args, masks):
 class Objective:
     """Loss of one batch for a method; returns (total loss, dict of logged terms)."""
 
-    def __init__(self, method, cfg, der_variant, device):
+    def __init__(self, method, cfg, device):
         self.method, self.cfg = method, cfg
         self.nll, self.seg, self.energy = GaussianNLL(), BCEDiceLoss(), EnergyLoss().to(device)
-        _, omega_with_nu, coeff = DER_VARIANTS[der_variant]
-        self.der = EvidentialLoss(coeff=coeff, omega_with_nu=omega_with_nu)
+        self.der = EvidentialLoss()
         self.energy_active = False
 
     def __call__(self, nets, batch):
@@ -96,11 +93,10 @@ def run_epoch(nets, loader, objective, device, optimizer=None):
 
 def train_network(args, cfg, out_dir, pretrained, device):
     train_set, train_loader, val_loader = make_loaders(args, masks=args.method == "energy")
-    der_bottleneck = DER_VARIANTS[args.der_variant][0]
-    nets = build(args.method, pretrained=pretrained, der_bottleneck=der_bottleneck).to(device)
+    nets = build(args.method, pretrained=pretrained).to(device)
     optimizer = Adam(nets.parameters(), lr=cfg["lr"])
     scheduler = ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=cfg["scheduler_patience"], min_lr=1e-7)
-    objective = Objective(args.method, cfg, args.der_variant, device)
+    objective = Objective(args.method, cfg, device)
     writer = SummaryWriter(out_dir)
 
     best, bad_epochs = float("inf"), 0
@@ -117,7 +113,7 @@ def train_network(args, cfg, out_dir, pretrained, device):
         if val_log["Total"] < best:
             best, bad_epochs = val_log["Total"], 0
             save_checkpoint(os.path.join(out_dir, "best_model.pth"), args.method, nets, train_set.normalization,
-                            epoch=epoch, dataset=args.dataset, der_variant=args.der_variant, config=cfg)
+                            epoch=epoch, dataset=args.dataset, config=cfg)
         else:
             bad_epochs += 1
             if bad_epochs >= cfg["patience"]:
@@ -138,7 +134,6 @@ def main():
     ap.add_argument("--dataset", required=True, choices=["speed", "envisat"])
     ap.add_argument("--root", required=True, help="dataset root folder")
     ap.add_argument("--out", default=None, help="output folder (default: runs/<method>/<dataset>/<date>)")
-    ap.add_argument("--der-variant", default="paper", choices=list(DER_VARIANTS))
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()

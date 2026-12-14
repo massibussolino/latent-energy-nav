@@ -23,7 +23,7 @@ def summarize(folder):
         d = np.load(path)
         err = np.linalg.norm(d["x_est"][..., :3] - d["x_true"][None, :, :3], axis=2)        # (runs, N)
         rmse.append(np.sqrt(np.mean(err ** 2, axis=1)) / np.linalg.norm(d["x_true"][:, :3], axis=1).mean())
-        epi.append(np.full(len(err), d["epistemic_rejected"].any(axis=1).mean()))
+        epi.append(d["epistemic_rejected"].reshape(len(err), -1, 3).any(axis=2).mean(axis=1))
         nis.append(d["nis_rejected"].mean(axis=1))
     if not rmse:
         return None

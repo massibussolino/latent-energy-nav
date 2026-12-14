@@ -82,23 +82,17 @@ class SegmentationDecoder(nn.Module):
 
 
 class EvidentialHead(nn.Module):
-    """Deep Evidential Regression head: Normal-Inverse-Gamma parameters (gamma, nu, alpha, beta) per output.
+    """Deep Evidential Regression head (Amini et al., 2020): GAP -> 256 -> 128 -> 12, the Normal-Inverse-Gamma
+    parameters (gamma, nu, alpha, beta) of each output, with softplus constraints nu > 0, alpha > 1, beta > 0."""
 
-    bottleneck=True  : GAP -> 256 -> 128 -> 8 -> 12, same trunk as RegressionHead up to the 8-dim layer (paper).
-    bottleneck=False : GAP -> 256 -> 128 -> 12, NIG layer directly on the last hidden layer (Amini et al., 2020).
-    """
-
-    def __init__(self, in_channels: int = 512, bottleneck: bool = True):
+    def __init__(self, in_channels: int = 512):
         super().__init__()
         self.fc1 = nn.Linear(in_channels, 256)
         self.fc2 = nn.Linear(256, 128)
-        self.fc3 = nn.Linear(128, RegressionHead.LATENT_DIM) if bottleneck else None
-        self.fc_evidential = nn.Linear(RegressionHead.LATENT_DIM if bottleneck else 128, 12)
+        self.fc_evidential = nn.Linear(128, 12)
 
     def forward(self, feature_map: torch.Tensor):
         x = _trunk(self.fc1, self.fc2, feature_map)
-        if self.fc3 is not None:
-            x = self.fc3(x)
         gamma, nu, alpha, beta = torch.split(self.fc_evidential(x), 3, dim=-1)
         nu = F.softplus(nu) + 1e-6
         alpha = F.softplus(alpha) + 1.0 + 1e-6

@@ -65,18 +65,15 @@ class EnergyLoss(nn.Module):
 
 
 class EvidentialLoss(nn.Module):
-    """Deep Evidential Regression loss: Student-t NLL of the NIG + coeff * |y - gamma| (2 nu + alpha).
+    """Deep Evidential Regression loss (Amini et al., 2020): Student-t NLL of the NIG with Omega = 2 beta (1 + nu),
+    plus coeff * |y - gamma| (2 nu + alpha)."""
 
-    omega_with_nu=False : Omega = 2 beta            (variant described in the paper)
-    omega_with_nu=True  : Omega = 2 beta (1 + nu)   (Amini et al., 2020)
-    """
-
-    def __init__(self, coeff: float = 1.0, omega_with_nu: bool = False):
+    def __init__(self, coeff: float = 1e-2):
         super().__init__()
-        self.coeff, self.omega_with_nu = coeff, omega_with_nu
+        self.coeff = coeff
 
     def forward(self, gamma, nu, alpha, beta, target):
-        omega = 2 * beta * (1 + nu) if self.omega_with_nu else 2 * beta
+        omega = 2 * beta * (1 + nu)
         nll = (0.5 * torch.log(math.pi / nu)
                - alpha * torch.log(omega)
                + (alpha + 0.5) * torch.log(nu * (target - gamma) ** 2 + omega)

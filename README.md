@@ -27,6 +27,9 @@ speedplus/
   make_masks.py         SPEED+ target masks from the pose labels and a Tango mesh
   corruptions.py        the 11 corruptions (ImageNet-C style, severity 1-5)
   make_speedplus_c.py   SPEED+-C generation
+trajectory_degradation/
+  artifacts.py          target glare (bloom + spikes) and Sun lens flare (ghosts), fading in and out
+  make_degraded.py      degraded copies of the trajectories (--paper: the five of the paper)
 navigation/
   los_kf.py        EKF: HCW dynamics, LOS + range measurements, Gauss-Markov bias, NIS gate
   run_filter.py    Monte Carlo on the trajectories, with the network measurements and epistemic gate
@@ -59,7 +62,7 @@ pip install -r requirements.txt
   cd $TRAJ && for f in trajectory_*.tar; do tar -xf "$f"; done
   ```
   The code reads `trajectory_XX/poses_j2000.csv` and `trajectory_XX/rgb/`. The degraded trajectories use the same
-  layout under their own root.
+  layout under their own root, and can be regenerated from the clean ones (see below).
 - **Envisat random-pose training set**: `images_raw/`, `masks/`,
   `database_info/{labels.json, train.json, validation.json}`.
 - **OOD images**: any image folder. The paper uses 500 images sampled from COCO.
@@ -74,6 +77,18 @@ python -m speedplus.make_masks --root $SPEED --mesh tango.stl --domain synthetic
 # SPEED+-C: one random corruption, random severity 1-5, on validation images
 python -m speedplus.make_speedplus_c --root $SPEED --num-images 2000 --seed 0
 ```
+
+### Degraded trajectories
+
+Target glare and/or Sun lens flare over one event lasting 30-40% of the trajectory. The flare ghosts are extracted from
+external flare renders (1440x1440 PNG, named as the keys of `FLARE_ASSETS` in `trajectory_degradation/artifacts.py`),
+which are not distributed here. `--paper` reproduces the five degraded trajectories of the paper (00-04):
+
+```bash
+python -m trajectory_degradation.make_degraded --root $TRAJ --out $TRAJ_DEGRADED --flare-dir $FLARES --paper
+```
+
+Each output trajectory also has `degradation_frames.csv` (per-frame glare/flare intensity) and `degradation_info.json`.
 
 ## Training
 

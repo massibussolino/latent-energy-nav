@@ -1,0 +1,10 @@
+torch>=2.1
+torchvision>=0.16
+numpy
+scipy
+pandas
+pillow
+tqdm
+tensorboard
+opencv-python   # speedplus/make_masks.py only
+trimesh         # speedplus/make_masks.py only

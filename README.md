@@ -1,0 +1,132 @@
+# Uncertainty-Aware Visual Navigation via Latent Energy for Spacecraft Proximity Operations
+
+Code for the paper by M. Bussolino, S. Silvestrini and M. Lavagna (Politecnico di Milano), IEEE Aerospace Conference.
+
+A ResNet-18 network regresses the line of sight (LOS) and range of a known target from a monocular image. In a
+single forward pass it also returns:
+
+- **aleatoric uncertainty**: a variance head trained with the Gaussian NLL;
+- **epistemic uncertainty**: the Mahalanobis distance of an 8-dim latent `z` from a Gaussian fitted on validation
+  latents. During training, `z` is conditioned by an energy term whose target is the segmentation failure,
+  `m (1 - IoU)`, of an auxiliary decoder. The decoder is used only at training time.
+
+The repository also has the baselines (Deep Ensembles, Deep Evidential Regression, NLL and MSE regression), the
+script that generates SPEED+-C, and the EKF relative navigation filter used on the Envisat trajectories.
+
+## Structure
+
+```
+energyuq/
+  models.py        encoder, regression head (z), segmentation decoder, evidential head
+  losses.py        Gaussian NLL, BCE + Dice, per-image IoU, energy + uniformity, evidential loss
+  datasets.py      SPEED+, Envisat random-pose set, Envisat trajectories, image folder (OOD)
+  methods.py       model construction, checkpoints, inference and uncertainty of each method
+train.py           training of every method
+infer.py           predictions + aleatoric/epistemic uncertainty, one .npz per split
+speedplus/
+  make_masks.py         SPEED+ target masks from the pose labels and a Tango mesh
+  corruptions.py        the 11 corruptions (ImageNet-C style, severity 1-5)
+  make_speedplus_c.py   SPEED+-C generation
+navigation/
+  los_kf.py        EKF: HCW dynamics, LOS + range measurements, Gauss-Markov bias, NIS gate
+  run_filter.py    Monte Carlo on the trajectories, with the network measurements and epistemic gate
+  summarize.py     divergence rate, normalized position RMSE, rejected frames
+```
+
+| Method (`--method`) | Aleatoric | Epistemic | Forward passes |
+|---|---|---|---|
+| `energy` (proposed) | variance head | Mahalanobis distance of `z` | 1 |
+| `ensemble` | mean of the members' variances | variance of the members' means | 5 |
+| `der` | `beta / (alpha - 1)` | `beta / (nu (alpha - 1))` | 1 |
+| `nll` | variance head | - | 1 |
+| `mse` | - | - | 1 |
+
+## Installation
+
+```bash
+pip install -r requirements.txt
+```
+
+## Data
+
+- **SPEED+**: <https://purl.stanford.edu/wv398fc4383>. Layout expected under `--root`:
+  `synthetic/{images, masks, train.json, validation.json}` and `{lightbox, sunlamp}/{images, masks, test.json}`.
+- **Envisat random-pose set and trajectories**: released with the paper (link: TODO). Layout:
+  `images_raw/`, `masks/`, `database_info/{labels.json, train.json, validation.json}` and
+  `<trajectory_id>/{trajectory.csv, images/}`.
+- **OOD images**: any image folder. The paper uses 500 images sampled from COCO.
+
+### SPEED+ masks and SPEED+-C
+
+```bash
+# masks: Tango mesh in the SPEED+ body frame (paper: model of Montalvo et al., 2024)
+python -m speedplus.make_masks --root $SPEED --mesh tango.stl --domain synthetic --split train
+python -m speedplus.make_masks --root $SPEED --mesh tango.stl --domain synthetic --split validation
+
+# SPEED+-C: one random corruption, random severity 1-5, on validation images
+python -m speedplus.make_speedplus_c --root $SPEED --num-images 2000 --seed 0
+```
+
+## Training
+
+```bash
+python train.py --method energy   --dataset speed   --root $SPEED
+python train.py --method ensemble --dataset speed   --root $SPEED      # 5 members, random init
+python train.py --method der      --dataset speed   --root $SPEED
+python train.py --method energy   --dataset envisat --root $ENVISAT    # also: ensemble, der, nll, mse
+```
+
+The hyperparameters of the paper runs are in `DEFAULTS` / `OVERRIDES` at the top of `train.py`. All methods use
+Adam, batch size 32, learning rate halved on plateau of the validation loss, and early stopping. The checkpoint
+stores the training-set normalization of the targets.
+
+## Inference
+
+```bash
+# SPEED+: validation (fits the Gaussian of the proposed method), HIL domains, SPEED+-C, OOD images
+python infer.py --method energy --checkpoint runs/energy/speed/<run>/best_model.pth --dataset speed --root $SPEED \
+    --splits lightbox sunlamp degraded --ood $COCO_SUBSET
+
+# Envisat trajectories, clean and degraded (degraded frames also get Gaussian noise, sigma = 0.02)
+python infer.py --method energy --checkpoint runs/energy/envisat/<run>/best_model.pth --dataset envisat --root $ENVISAT \
+    --trajectory-root $TRAJ --trajectories 0-19
+python infer.py --method energy --checkpoint runs/energy/envisat/<run>/best_model.pth --dataset envisat --root $ENVISAT \
+    --trajectory-root $TRAJ_DEGRADED --trajectories 0-4 --noise-sigma 0.02 --tag degraded
+```
+
+For the ensemble, `--checkpoint` is the run folder holding `member_XX/`. Outputs go to `<run>/predictions/*.npz`:
+`mean`, `target` (physical units), `aleatoric`, `epistemic`, `z`, `inference_time`.
+
+## Navigation filter
+
+```bash
+P=runs/energy/envisat/<run>/predictions
+python -m navigation.run_filter --method energy --predictions $P --trajectory-root $TRAJ --trajectories 0-19 \
+    --epistemic-gate --nis --out results/clean/energy_nis
+python -m navigation.run_filter --method energy --predictions $P --trajectory-root $TRAJ_DEGRADED --trajectories 0-4 \
+    --tag degraded --epistemic-gate --nis --out results/degraded/energy_nis
+python -m navigation.summarize results/clean/* results/degraded/*
+```
+
+Configurations of the paper:
+
+| Configuration | Flags |
+|---|---|
+| MSE + NIS | `--method mse --nis` (fixed R from the validation error) |
+| NLL + NIS | `--method nll --nis` |
+| DE, DER, Energy | `--method {ensemble, der, energy} --epistemic-gate` |
+| Energy + NIS | `--method energy --epistemic-gate --nis` |
+
+The epistemic gate rejects frames above the 90% quantile of the method's validation scores. Each run `r` uses seed
+`r`, so every method sees the same initial errors and navigation noise.
+
+## Citation
+
+```bibtex
+@inproceedings{bussolino2027energy,
+  title     = {Uncertainty-Aware Visual Navigation via Latent Energy for Spacecraft Proximity Operations},
+  author    = {Bussolino, Massimiliano and Silvestrini, Stefano and Lavagna, Mich{\`e}le},
+  booktitle = {IEEE Aerospace Conference},
+  year      = {2027}
+}
+```

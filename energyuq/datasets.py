@@ -142,9 +142,11 @@ class EnvisatDataset(LosRangeDataset):
 
 
 class TrajectoryDataset(LosRangeDataset):
-    """One rendered relative trajectory around Envisat (inference only).
+    """One relative trajectory around Envisat (inference only), in the layout of the released dataset
+    (https://huggingface.co/datasets/panoptes-render/envisat-trajectories):
 
-    Layout: <root>/<trajectory_id>/trajectory.csv, <root>/<trajectory_id>/images/render_<id>_<pose>.png
+        <root>/trajectory_XX/poses_j2000.csv, <root>/trajectory_XX/rgb/<pose_id:06d>.png
+
     The ground truth [los, range] is the pinhole projection of the target centre with the camera pose.
     noise_sigma adds Gaussian noise to the image, deterministic per (noise_seed, pose).
     """
@@ -153,8 +155,8 @@ class TrajectoryDataset(LosRangeDataset):
     K = np.array([[1182.0, 0.0, 480.0], [0.0, 1182.0, 480.0], [0.0, 0.0, 1.0]])     # on the native 960x960 render
 
     def __init__(self, root, trajectory_id, normalization, noise_sigma=0.0, noise_seed=0):
-        self.trajectory_root = os.path.join(root, str(trajectory_id))
-        self.labels = pd.read_csv(os.path.join(self.trajectory_root, "trajectory.csv"), comment="#")
+        self.trajectory_root = os.path.join(root, f"trajectory_{int(trajectory_id):02d}")
+        self.labels = pd.read_csv(os.path.join(self.trajectory_root, "poses_j2000.csv"), comment="#")
         col = lambda *names: self.labels[list(names)].values.astype(np.float64)
 
         self.pose_ids = self.labels["pose_id"].values.astype(np.int64)
@@ -171,7 +173,7 @@ class TrajectoryDataset(LosRangeDataset):
         self.los = uv[:, :2] / uv[:, 2:] / self.RENDER_SIZE
         self.rng = np.linalg.norm(d_world, axis=1)
 
-        self.image_paths = [os.path.join(self.trajectory_root, "images", f"render_{trajectory_id}_{p}.png") for p in self.pose_ids]
+        self.image_paths = [os.path.join(self.trajectory_root, "rgb", f"{p:06d}.png") for p in self.pose_ids]
         self.mask_paths = None
         self.noise_sigma, self.noise_seed = noise_sigma, noise_seed
         self._setup(normalization, augment=False)

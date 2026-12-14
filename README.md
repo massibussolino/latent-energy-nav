@@ -51,9 +51,17 @@ pip install -r requirements.txt
 
 - **SPEED+**: <https://purl.stanford.edu/wv398fc4383>. Layout expected under `--root`:
   `synthetic/{images, masks, train.json, validation.json}` and `{lightbox, sunlamp}/{images, masks, test.json}`.
-- **Envisat random-pose set and trajectories**: released with the paper (link: TODO). Layout:
-  `images_raw/`, `masks/`, `database_info/{labels.json, train.json, validation.json}` and
-  `<trajectory_id>/{trajectory.csv, images/}`.
+- **Envisat trajectories**: <https://huggingface.co/datasets/panoptes-render/envisat-trajectories>, 20 trajectories
+  of 1001 frames: tumbling (00-04), radial-pointing (05-09), Sun-pointing (10-14) and camera-pointing (15-19) target.
+  Extract the tars into one folder, which is the `--trajectory-root`:
+  ```bash
+  hf download panoptes-render/envisat-trajectories --repo-type dataset --local-dir $TRAJ
+  cd $TRAJ && for f in trajectory_*.tar; do tar -xf "$f"; done
+  ```
+  The code reads `trajectory_XX/poses_j2000.csv` and `trajectory_XX/rgb/`. The degraded trajectories use the same
+  layout under their own root.
+- **Envisat random-pose training set**: `images_raw/`, `masks/`,
+  `database_info/{labels.json, train.json, validation.json}`.
 - **OOD images**: any image folder. The paper uses 500 images sampled from COCO.
 
 ### SPEED+ masks and SPEED+-C

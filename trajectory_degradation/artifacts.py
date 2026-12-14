@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Optical degradations of a trajectory: target glare and Sun lens flare, fading in and out over the sequence.
 
 - Target glare: bloom (Gaussian core + Moffat halo) and diffraction spikes, whose sources are only the bright pixels

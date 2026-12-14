@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Training losses: Gaussian NLL, segmentation (BCE + Dice), per-image IoU, latent energy, evidential."""
 
 import math

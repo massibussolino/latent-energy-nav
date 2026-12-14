@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Generate SPEED+-C: corrupted copies of SPEED+ synthetic validation images.
 
 Each image receives one corruption drawn uniformly from corruptions.CORRUPTIONS, at a severity drawn uniformly in

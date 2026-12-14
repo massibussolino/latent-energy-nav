@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Extended Kalman filter on line of sight + range measurements, with HCW dynamics.
 
 State:       x = [r, v, b]: chaser centre of mass relative to the target in the target LVLH frame (x radial,

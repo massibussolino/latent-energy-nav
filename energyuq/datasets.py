@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Datasets. Every labelled item is (image, los_rng[, mask]):
 
   image   : (3, 480, 480) float tensor in [0, 1]

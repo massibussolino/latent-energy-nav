@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Run a trained method and save predictions and uncertainties, one npz per split.
 
     # SPEED+: validation, hardware-in-the-loop domains, SPEED+-C and an out-of-distribution image folder

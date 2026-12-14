@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Train one method on SPEED+ (synthetic) or on the Envisat random-pose set.
 
     python train.py --method energy   --dataset speed   --root /data/speedplusv2

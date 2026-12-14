@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Network blocks: ResNet-18 encoder, probabilistic regression head, segmentation decoder, evidential head.
 
 All heads read the encoder feature map F = f(I) in R^{512 x H/32 x W/32}.

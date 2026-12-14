@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Image corruptions of SPEED+-C, after ImageNet-C (Hendrycks and Dietterich, 2019).
 
 Each corruption takes a (3, H, W) float tensor in [0, 1] and a severity in 1..5 and returns a tensor in [0, 1].

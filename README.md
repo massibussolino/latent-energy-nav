@@ -163,6 +163,18 @@ The epistemic gate rejects frames above the 90% quantile of the method's scores 
 gate rejects as many frames as the score gate, chosen at random in each run. Each run `r` uses seed `r`, so every
 method sees the same initial errors and navigation noise.
 
+## License
+
+| What | License |
+|---|---|
+| Code (this repository) | MIT, see [LICENSE](LICENSE) |
+| Pretrained weights ([panoptes-render/latent-energy-nav](https://huggingface.co/panoptes-render/latent-energy-nav)) | CC BY-NC-SA 4.0, as they are derived from SPEED+ |
+| Envisat trajectories ([panoptes-render/envisat-trajectories](https://huggingface.co/datasets/panoptes-render/envisat-trajectories)) | CC BY 4.0, except the Envisat 3D model, which keeps the terms of its source (ESA Scifleet) |
+| SPEED+ and the SPEED+-C / mask files generated from it | CC BY-NC-SA 4.0 (SPEED+ license, Park et al., 2022) |
+| Lens-flare images used by `trajectory_degradation` | the terms of the flare dataset they are downloaded from |
+
+The corruptions in `speedplus/corruptions.py` follow ImageNet-C (Hendrycks and Dietterich, 2019).
+
 ## Citation
 
 ```bibtex

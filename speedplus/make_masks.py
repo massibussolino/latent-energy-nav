@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Binary target masks for SPEED+, by projecting a Tango mesh with the ground-truth pose.
 
 The mesh must be expressed in the SPEED+ target body frame (the one of the pose labels). The paper uses the model of

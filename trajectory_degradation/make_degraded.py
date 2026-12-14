@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Create degraded copies of Envisat trajectories with target glare and/or Sun lens flare.
 
 Input:  the released trajectories, <root>/trajectory_XX/{poses_j2000.csv, rgb/, mask/, mask_earth/}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Summary of navigation Monte Carlo results (folders written by run_filter.py).
 
 Per folder, pooling all runs of all trajectories:

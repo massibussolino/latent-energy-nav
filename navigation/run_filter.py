@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Monte Carlo of the relative navigation filter fed by the network predictions on the Envisat trajectories.
 
 Measurements come from infer.py (<predictions>/trajectory_<id>[_<tag>].npz, plus the calibration half of

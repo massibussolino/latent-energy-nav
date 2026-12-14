@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Model construction, checkpoints and single-batch inference for the five methods.
 
   energy   : proposed. RegressionHead + SegmentationDecoder (training only). Aleatoric: predicted variance.

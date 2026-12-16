@@ -63,12 +63,12 @@ pip install -r requirements.txt
   Extract the tars into one folder, which is the `--trajectory-root`:
   ```bash
   hf download panoptes-render/envisat-trajectories --repo-type dataset --local-dir $TRAJ
-  cd $TRAJ && for f in trajectory_*.tar; do tar -xf "$f"; done
+  cd $TRAJ && for f in *.tar; do tar -xf "$f"; done
   ```
   The code reads `trajectory_XX/poses_j2000.csv` and `trajectory_XX/rgb/`. The degraded trajectories use the same
   layout under their own root, and can be regenerated from the clean ones (see below).
-- **Envisat random-pose training set**: `images_raw/`, `masks/`,
-  `database_info/{labels.json, train.json, validation.json}`.
+- **Envisat random-pose training set**: 10,000 images, `random_poses.tar` in the same dataset. Extract it; `random_poses/` is the
+  `--root` for `--dataset envisat`, with `images_raw/`, `masks/` and `database_info/{labels.json, train.json, validation.json}`.
 - **OOD images**: any image folder. The paper uses 500 images sampled from COCO.
 
 ### SPEED+ masks and SPEED+-C
@@ -169,7 +169,7 @@ method sees the same initial errors and navigation noise.
 |---|---|
 | Code (this repository) | MIT, see [LICENSE](LICENSE) |
 | Pretrained weights ([panoptes-render/latent-energy-nav](https://huggingface.co/panoptes-render/latent-energy-nav)) | CC BY-NC-SA 4.0, as they are derived from SPEED+ |
-| Envisat trajectories ([panoptes-render/envisat-trajectories](https://huggingface.co/datasets/panoptes-render/envisat-trajectories)) | CC BY 4.0, except the Envisat 3D model, which keeps the terms of its source (ESA Scifleet) |
+| Envisat trajectories and training set ([panoptes-render/envisat-trajectories](https://huggingface.co/datasets/panoptes-render/envisat-trajectories)) | CC BY 4.0 (the Envisat 3D model is not distributed) |
 | SPEED+ and the SPEED+-C / mask files generated from it | CC BY-NC-SA 4.0 (SPEED+ license, Park et al., 2022) |
 | Lens-flare images used by `trajectory_degradation` | the terms of the flare dataset they are downloaded from |
 
